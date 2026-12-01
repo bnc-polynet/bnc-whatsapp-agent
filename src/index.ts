@@ -205,7 +205,9 @@ async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessa
     ...(freteLigado(env)
       ? {
           cotarFrete: async (cep: string, quantidadeKg: number) => {
-            const opcoes = await cotarFrete(
+            let opcoes;
+            try {
+              opcoes = await cotarFrete(
               {
                 token: env.SUPERFRETE_TOKEN!,
                 baseURL: env.SUPERFRETE_API_URL,
@@ -217,6 +219,10 @@ async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessa
               cep,
               quantidadeKg,
             );
+            } catch (err) {
+              console.error("Falha ao consultar a SuperFrete", String(err));
+              throw err;
+            }
             console.log("cotar_frete", { cepPrefixo: normalizarCep(cep).slice(0, 5), quantidadeKg, opcoes: opcoes.length });
             return freteParaAgente(opcoes, quantidadeKg);
           },
