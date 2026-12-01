@@ -132,6 +132,16 @@ async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessa
   await env.CONVERSAS.put(dedupKey, "1", { expirationTtl: DEDUP_TTL });
 
   const convKey = `conv:${msg.from}`;
+
+  // Comando de teste: "#reiniciar" apaga a conversa guardada. Só vale para números
+  // listados um a um em ALLOWED_SENDERS (nunca pelo "*"), para clientes não usarem.
+  if (msg.type === "text" && msg.text?.body?.trim().toLowerCase() === "#reiniciar" && numeroListado(env.ALLOWED_SENDERS, msg.from)) {
+    await env.CONVERSAS.delete(convKey);
+    console.log("Conversa reiniciada pelo comando de teste");
+    await sendText(env, phoneNumberId, msg.from, "Conversa reiniciada. Pode começar de novo como se fosse um cliente.");
+    return;
+  }
+
   const conversa: Conversa = (await env.CONVERSAS.get<Conversa>(convKey, "json")) ?? {
     status: "triagem",
     messages: [],
@@ -178,6 +188,12 @@ async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessa
 
   await env.CONVERSAS.put(convKey, JSON.stringify(conversa), { expirationTtl: CONVERSA_TTL });
   if (resposta) await sendText(env, phoneNumberId, msg.from, resposta);
+}
+
+function numeroListado(lista: string | undefined, from: string): boolean {
+  const itens = (lista ?? "").split(",").map((x) => x.trim()).filter((x) => x && x !== "*");
+  const alvo = variacoes(from);
+  return itens.some((n) => [...variacoes(n)].some((v) => alvo.has(v)));
 }
 
 function remetentePermitido(lista: string | undefined, from: string): boolean {
