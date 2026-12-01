@@ -104,7 +104,7 @@ export async function responder(
       output_config: { effort: "low" },
       system: [
         { type: "text", text: systemPrompt({ comERP: !!deps.consultarProdutos }), cache_control: { type: "ephemeral" } },
-        { type: "text", text: `Contexto do CRM sobre quem está escrevendo:\n${deps.contextoCliente}` },
+        { type: "text", text: `Agora em Brasília: ${agoraEmBrasilia()}.\nContexto do CRM sobre quem está escrevendo:\n${deps.contextoCliente}` },
       ],
       tools: deps.consultarProdutos ? [...TOOLS, TOOL_CONSULTA] : TOOLS,
       messages: conversa.messages,
@@ -114,7 +114,7 @@ export async function responder(
       // Não guarda a recusa no histórico; repassa a conversa para um humano
       conversa.status = "repassado";
       await deps.repassar(telefone, "outro", "O assistente não pôde continuar esta conversa.");
-      return "Obrigado! Vou passar sua conversa para um vendedor, que continua por aqui.";
+      return "Vou verificar aqui e já te retorno 🙂";
     }
 
     conversa.messages.push({ role: "assistant", content: response.content });
@@ -153,4 +153,14 @@ export async function responder(
 
   conversa.updatedAt = new Date().toISOString();
   return respostas.join("\n\n");
+}
+
+/** Dia da semana e hora em Brasília, para a saudação certa (bom dia, boa tarde, boa noite). */
+export function agoraEmBrasilia(data: Date = new Date()): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    weekday: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(data);
 }
