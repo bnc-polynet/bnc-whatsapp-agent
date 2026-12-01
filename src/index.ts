@@ -45,7 +45,10 @@ export default {
     if (request.method === "POST") {
       const raw = await request.text();
       const ok = await validSignature(raw, request.headers.get("x-hub-signature-256"), env.WHATSAPP_APP_SECRET);
-      if (!ok) return new Response("Invalid signature", { status: 401 });
+      if (!ok) {
+        console.warn("Webhook com assinatura inválida (confira WHATSAPP_APP_SECRET)");
+        return new Response("Invalid signature", { status: 401 });
+      }
 
       let payload: any;
       try {
@@ -103,6 +106,7 @@ async function handlePayload(payload: any, env: Env): Promise<void> {
       const value = change?.value;
       const phoneNumberId: string | undefined = value?.metadata?.phone_number_id;
       const messages: IncomingMessage[] = value?.messages ?? [];
+      console.log("Evento recebido", JSON.stringify({ field: change?.field, mensagens: messages.length, status: value?.statuses?.length ?? 0 }));
       if (!phoneNumberId) continue;
       for (const msg of messages) {
         try {
@@ -193,4 +197,5 @@ async function sendText(env: Env, phoneNumberId: string, to: string, body: strin
     body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body } }),
   });
   if (!res.ok) console.error("Falha ao enviar mensagem", res.status, await res.text());
+  else console.log("Mensagem enviada");
 }
