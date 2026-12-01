@@ -22,6 +22,8 @@ export interface AgentDeps {
   repassar: (telefone: string, natureza: string, resumo: string) => Promise<string>;
   // Consulta de preço e estoque no ERP (Base). Ausente = ferramenta desligada.
   consultarProdutos?: (termo: string) => Promise<string>;
+  // Frete aproximado (SuperFrete). Ausente = ferramenta desligada.
+  cotarFrete?: (cep: string, quantidadeKg: number) => Promise<string>;
 }
 
 const TOOLS: Tool[] = [
@@ -82,6 +84,22 @@ const TOOL_CONSULTA: Tool = {
   },
 };
 
+const TOOL_FRETE: Tool = {
+  name: "cotar_frete",
+  description:
+    "Calcula o frete aproximado (Correios e transportadoras) do nosso depósito até o CEP do cliente, para a quantidade em kg. Cada bobina tem 1 kg. Use quando o cliente perguntar o frete e você já souber o CEP de entrega e a quantidade.",
+  strict: true,
+  input_schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      cep: { type: "string", description: "CEP de entrega informado pelo cliente (8 dígitos)" },
+      quantidade_kg: { type: "number", description: "Quantidade em kg (uma bobina = 1 kg)" },
+    },
+    required: ["cep", "quantidade_kg"],
+  },
+};
+
 const MAX_ITERACOES = 5;
 
 /** Processa uma mensagem do cliente e devolve o texto a enviar (ou vazio). */
@@ -103,10 +121,10 @@ export async function responder(
       fallbacks: "default",
       output_config: { effort: "low" },
       system: [
-        { type: "text", text: systemPrompt({ comERP: !!deps.consultarProdutos }), cache_control: { type: "ephemeral" } },
+        { type: "text", text: systemPrompt({ comERP: !!deps.consultarProdutos, comFrete: !!deps.cotarFrete }), cache_control: { type: "ephemeral" } },
         { type: "text", text: `Agora em Brasília: ${agoraEmBrasilia()}.\nContexto do CRM sobre quem está escrevendo:\n${deps.contextoCliente}` },
       ],
-      tools: deps.consultarProdutos ? [...TOOLS, TOOL_CONSULTA] : TOOLS,
+      tools: [...TOOLS, ...(deps.consultarProdutos ? [TOOL_CONSULTA] : []), ...(deps.cotarFrete ? [TOOL_FRETE] : [])],
       messages: conversa.messages,
     });
 
@@ -137,6 +155,9 @@ export async function responder(
           content = await deps.registrarLead(telefone, input);
         } else if (tu.name === "consultar_produtos" && deps.consultarProdutos) {
           content = await deps.consultarProdutos(input.termo ?? "");
+        } else if (tu.name === "cotar_frete" && deps.cotarFrete) {
+          const args = tu.input as { cep?: string; quantidade_kg?: number };
+          content = await deps.cotarFrete(args.cep ?? "", Number(args.quantidade_kg) || 1);
         } else if (tu.name === "repassar_ao_vendedor") {
           conversa.status = "repassado";
           content = await deps.repassar(telefone, input.natureza ?? "outro", input.resumo ?? "");

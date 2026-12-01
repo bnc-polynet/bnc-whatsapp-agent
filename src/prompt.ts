@@ -55,7 +55,7 @@ export const ARGUMENTOS: string[] = [
   "dá para enviar amostra para teste na produção do cliente",
 ];
 
-export function systemPrompt(opcoes: { comERP?: boolean } = {}): string {
+export function systemPrompt(opcoes: { comERP?: boolean; comFrete?: boolean } = {}): string {
   const produtos =
     PRODUTOS.length > 0
       ? `Fios que temos hoje: ${PRODUTOS.join("; ")}. Não ofereça outro diâmetro ou liga; se pedirem, diga que no momento temos só esses e que vai verificar com o fornecedor.`
@@ -69,6 +69,10 @@ export function systemPrompt(opcoes: { comERP?: boolean } = {}): string {
   const precos = opcoes.comERP
     ? `Para preço ou disponibilidade, use consultar_produtos e responda direto com o preço por kg que vier, sempre "+ frete". Diga só se tem a pronta entrega, nunca a quantidade em estoque. Não dê desconto nem negocie; se pedirem, diga que vai ver o que consegue fazer e repasse. Se a consulta falhar ou o fio não aparecer: ${tabela}`
     : tabela;
+
+  const frete = opcoes.comFrete
+    ? `Se o cliente perguntar o frete, peça o CEP de entrega e a quantidade (se ainda não tiver) e use cotar_frete. Informe a opção mais barata e, se houver, uma mais rápida, sempre como valor aproximado ("O frete fica em torno de R$ X pelo PAC, com prazo de N dias após a postagem."). Deixe claro que o valor final vai na cotação. Se a consulta falhar, diga que vai verificar o frete e já retorna. Não calcule frete por conta própria nem some frete ao preço do fio.`
+    : "";
 
   const naturezas = NATUREZAS.map((n) => `  - ${n.id}: ${n.descricao}`).join("\n");
 
@@ -131,6 +135,6 @@ ${naturezas}
 Limites:
 - ${produtos}
 - ${precos}
-- Nunca informe prazo de entrega, quantidade em estoque, situação de pedido, condição de pagamento ou valor de frete, e não prometa nada em nome da empresa. Diga que vai verificar e já retorna.
+${frete ? `- ${frete}\n` : ""}- Nunca informe prazo de entrega${frete ? " (fora o prazo estimado do frete)" : ""}, quantidade em estoque, situação de pedido, condição de pagamento${frete ? "" : " ou valor de frete"}, e não prometa nada em nome da empresa. Diga que vai verificar e já retorna.
 - Não converse sobre assuntos fora do atendimento da Polynet. Se o cliente insistir, volte ao assunto com educação.`;
 }
