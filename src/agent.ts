@@ -1,0 +1,135 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { systemPrompt, NATUREZAS } from "./prompt";
+import type { Identificacao } from "./monday";
+
+type MessageParam = Anthropic.Beta.Messages.BetaMessageParam;
+type Tool = Anthropic.Beta.Messages.BetaTool;
+
+export interface Conversa {
+  status: "triagem" | "repassado";
+  messages: MessageParam[];
+  lead?: Record<string, string>;
+  cliente?: Identificacao; // resultado da consulta ao Monday, feita uma vez por conversa
+  updatedAt: string;
+}
+
+export interface AgentDeps {
+  apiKey: string;
+  baseURL?: string; // só para testes locais
+  model: string;
+  contextoCliente: string; // o que o CRM sabe sobre quem escreve
+  registrarLead: (telefone: string, dados: Record<string, string>) => Promise<string>;
+  repassar: (telefone: string, natureza: string, resumo: string) => Promise<string>;
+}
+
+const TOOLS: Tool[] = [
+  {
+    name: "registrar_lead",
+    description:
+      "Registra um pedido de cotação no CRM. Use só quando a natureza do contato for nova_cotacao, uma vez, antes de repassar.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        nome: { type: "string", description: "Nome do contato, ou vazio" },
+        empresa: { type: "string", description: "Empresa, ou vazio" },
+        produto: { type: "string", description: "Produto de interesse, nas palavras do cliente" },
+        quantidade: { type: "string", description: "Quantidade aproximada, ou vazio" },
+        cidade_uf: { type: "string", description: "Cidade e UF, ou vazio" },
+        resumo: { type: "string", description: "Resumo da conversa em até 3 frases" },
+      },
+      required: ["nome", "empresa", "produto", "quantidade", "cidade_uf", "resumo"],
+    },
+  },
+  {
+    name: "repassar_ao_vendedor",
+    description:
+      "Passa a conversa para um vendedor humano. Depois disso o assistente para de responder este cliente.",
+    strict: true,
+    input_schema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        natureza: {
+          type: "string",
+          enum: NATUREZAS.map((n) => n.id),
+          description: "A natureza do contato que você identificou na conversa",
+        },
+        resumo: { type: "string", description: "O que o vendedor precisa saber, em até 3 frases" },
+      },
+      required: ["natureza", "resumo"],
+    },
+  },
+];
+
+const MAX_ITERACOES = 4;
+
+/** Processa uma mensagem do cliente e devolve o texto a enviar (ou vazio). */
+export async function responder(
+  conversa: Conversa,
+  telefone: string,
+  texto: string,
+  deps: AgentDeps,
+): Promise<string> {
+  const client = new Anthropic({ apiKey: deps.apiKey, ...(deps.baseURL ? { baseURL: deps.baseURL } : {}) });
+  conversa.messages.push({ role: "user", content: texto });
+
+  const respostas: string[] = [];
+  for (let i = 0; i < MAX_ITERACOES; i++) {
+    const response = await client.beta.messages.create({
+      model: deps.model,
+      max_tokens: 2000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort: "low" },
+      system: [
+        { type: "text", text: systemPrompt(), cache_control: { type: "ephemeral" } },
+        { type: "text", text: `Contexto do CRM sobre quem está escrevendo:\n${deps.contextoCliente}` },
+      ],
+      tools: TOOLS,
+      messages: conversa.messages,
+    });
+
+    if (response.stop_reason === "refusal") {
+      // Não guarda a recusa no histórico; repassa a conversa para um humano
+      conversa.status = "repassado";
+      await deps.repassar(telefone, "outro", "O assistente não pôde continuar esta conversa.");
+      return "Obrigado! Vou passar sua conversa para um vendedor, que continua por aqui.";
+    }
+
+    conversa.messages.push({ role: "assistant", content: response.content });
+    for (const block of response.content) {
+      if (block.type === "text" && block.text.trim()) respostas.push(block.text.trim());
+    }
+
+    const toolUses = response.content.filter(
+      (b): b is Anthropic.Beta.Messages.BetaToolUseBlock => b.type === "tool_use",
+    );
+    if (response.stop_reason !== "tool_use" || toolUses.length === 0) break;
+
+    const results: Anthropic.Beta.Messages.BetaToolResultBlockParam[] = [];
+    for (const tu of toolUses) {
+      const input = (tu.input ?? {}) as Record<string, string>;
+      let content: string;
+      try {
+        if (tu.name === "registrar_lead") {
+          conversa.lead = input;
+          content = await deps.registrarLead(telefone, input);
+        } else if (tu.name === "repassar_ao_vendedor") {
+          conversa.status = "repassado";
+          content = await deps.repassar(telefone, input.natureza ?? "outro", input.resumo ?? "");
+        } else {
+          content = `Ferramenta desconhecida: ${tu.name}`;
+        }
+        results.push({ type: "tool_result", tool_use_id: tu.id, content });
+      } catch (err) {
+        results.push({ type: "tool_result", tool_use_id: tu.id, content: String(err), is_error: true });
+      }
+    }
+    conversa.messages.push({ role: "user", content: results });
+  }
+
+  conversa.updatedAt = new Date().toISOString();
+  return respostas.join("\n\n");
+}

@@ -1,17 +1,28 @@
 /**
- * BNC Polynet - agente de triagem no WhatsApp (Fase 1: esqueleto com eco).
+ * BNC Polynet - agente de triagem no WhatsApp.
  *
  * GET  /webhook  -> verificação do webhook pela Meta (hub.challenge)
- * POST /webhook  -> recebe eventos; valida a assinatura e responde com eco
+ * POST /webhook  -> recebe eventos, valida a assinatura e responde com o agente de triagem
  */
+
+import { responder, type Conversa } from "./agent";
+import { contextoParaAgente, identificarCliente } from "./monday";
 
 export interface Env {
   // Segredos (wrangler secret put ...), nunca no código
   WHATSAPP_TOKEN: string; // token de acesso (usuário do sistema)
   WHATSAPP_APP_SECRET: string; // segredo do app da Meta, para validar a assinatura
   WHATSAPP_VERIFY_TOKEN: string; // texto livre combinado com o painel da Meta
+  ANTHROPIC_API_KEY: string; // chave da API do Claude
+  MONDAY_API_TOKEN: string; // token pessoal da API do Monday (só leitura nesta fase)
+  // Armazenamento das conversas (Workers KV)
+  CONVERSAS: KVNamespace;
   // Variáveis comuns (wrangler.toml)
   GRAPH_API_VERSION: string; // ex.: a versão exibida no painel do app
+  MODEL: string; // modelo do Claude
+  ANTHROPIC_BASE_URL?: string; // só para testes locais
+  GRAPH_BASE_URL?: string; // só para testes locais
+  MONDAY_BASE_URL?: string; // só para testes locais
 }
 
 interface IncomingMessage {
@@ -60,7 +71,7 @@ function verifyWebhook(url: URL, env: Env): Response {
 }
 
 async function validSignature(body: string, header: string | null, secret: string): Promise<boolean> {
-  if (!header || !header.startsWith("sha256=")) return false;
+  if (!secret || !header || !header.startsWith("sha256=")) return false;
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),
@@ -80,6 +91,9 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0;
 }
 
+const CONVERSA_TTL = 60 * 60 * 24 * 7; // 7 dias
+const DEDUP_TTL = 60 * 60 * 24; // 1 dia
+
 async function handlePayload(payload: any, env: Env): Promise<void> {
   for (const entry of payload?.entry ?? []) {
     for (const change of entry?.changes ?? []) {
@@ -88,16 +102,73 @@ async function handlePayload(payload: any, env: Env): Promise<void> {
       const messages: IncomingMessage[] = value?.messages ?? [];
       if (!phoneNumberId) continue;
       for (const msg of messages) {
-        if (msg.type === "text" && msg.text?.body) {
-          await sendText(env, phoneNumberId, msg.from, `Eco: ${msg.text.body}`);
+        try {
+          await handleMessage(env, phoneNumberId, msg);
+        } catch (err) {
+          console.error("Erro ao processar mensagem", msg.id, err);
         }
       }
     }
   }
 }
 
+async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessage): Promise<void> {
+  // A Meta pode reenviar o mesmo evento; ignora mensagens já processadas
+  const dedupKey = `msg:${msg.id}`;
+  if (await env.CONVERSAS.get(dedupKey)) return;
+  await env.CONVERSAS.put(dedupKey, "1", { expirationTtl: DEDUP_TTL });
+
+  const convKey = `conv:${msg.from}`;
+  const conversa: Conversa = (await env.CONVERSAS.get<Conversa>(convKey, "json")) ?? {
+    status: "triagem",
+    messages: [],
+    updatedAt: new Date().toISOString(),
+  };
+
+  // Depois do repasse, quem responde é o vendedor
+  if (conversa.status === "repassado") return;
+
+  if (msg.type !== "text" || !msg.text?.body) {
+    await sendText(env, phoneNumberId, msg.from, "Por enquanto consigo ler apenas mensagens de texto. Pode me escrever o que precisa?");
+    return;
+  }
+
+  // Reconhece o cliente pelo número, uma vez por conversa
+  if (!conversa.cliente) {
+    try {
+      conversa.cliente = await identificarCliente(
+        { token: env.MONDAY_API_TOKEN, baseURL: env.MONDAY_BASE_URL },
+        msg.from,
+      );
+    } catch (err) {
+      console.error("Falha ao consultar o Monday", err);
+      // Não guarda o erro, para tentar de novo na próxima mensagem
+    }
+  }
+
+  const resposta = await responder(conversa, msg.from, msg.text.body, {
+    apiKey: env.ANTHROPIC_API_KEY,
+    model: env.MODEL,
+    baseURL: env.ANTHROPIC_BASE_URL,
+    contextoCliente: contextoParaAgente(conversa.cliente ?? { encontrado: false, contatos: [], erro: "indisponível" }),
+    // Fase 3: gravar no Monday (quadro Leads - Prospecção). Por ora, só registra no log.
+    registrarLead: async (telefone, dados) => {
+      console.log("registrar_lead", telefone, JSON.stringify(dados));
+      return "Lead registrado.";
+    },
+    repassar: async (telefone, natureza, resumo) => {
+      const contato = conversa.cliente?.contatos[0];
+      console.log("repassar_ao_vendedor", telefone, natureza, contato ? `${contato.nome} (${contato.id})` : "não identificado", resumo);
+      return "Conversa repassada ao vendedor.";
+    },
+  });
+
+  await env.CONVERSAS.put(convKey, JSON.stringify(conversa), { expirationTtl: CONVERSA_TTL });
+  if (resposta) await sendText(env, phoneNumberId, msg.from, resposta);
+}
+
 async function sendText(env: Env, phoneNumberId: string, to: string, body: string): Promise<void> {
-  const res = await fetch(`https://graph.facebook.com/${env.GRAPH_API_VERSION}/${phoneNumberId}/messages`, {
+  const res = await fetch(`${env.GRAPH_BASE_URL ?? "https://graph.facebook.com"}/${env.GRAPH_API_VERSION}/${phoneNumberId}/messages`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${env.WHATSAPP_TOKEN}`,

@@ -4,9 +4,13 @@ Backend em Cloudflare Workers (plano gratuito) que recebe mensagens do WhatsApp 
 
 ## Status
 
-- **Fase 1 (atual):** webhook com eco. Valida o webhook da Meta (GET), confere a assinatura `X-Hub-Signature-256` (POST) e responde "Eco: <mensagem>". Testado localmente com `wrangler dev`.
-- Fase 2: agente de triagem (API do Claude)
-- Fase 3: integração com o Monday
+- Fase 1: webhook (verificação da Meta e assinatura `X-Hub-Signature-256`).
+- **Fase 2 (atual):** agente com a API do Claude, em três passos conversacionais:
+  1. **Quem é:** na primeira mensagem, consulta o quadro Contatos do Monday (colunas "WhatsApp ID" e "Telefone", com e sem o 55 e o nono dígito) e a empresa vinculada no quadro Clientes. Só leitura (`src/monday.ts`).
+  2. **Por que escreveu:** descobre a natureza do contato (nova cotação, pedido em andamento, pós-venda, financeiro, fornecedor, pediu pessoa, outro). Em nova cotação, coleta produto, quantidade e cidade/UF.
+  3. **Repasse:** chama `registrar_lead` (só em nova cotação) e `repassar_ao_vendedor` com a natureza, e para de responder depois do repasse.
+  Conversas ficam no Workers KV por 7 dias. O roteiro e as naturezas ficam em `src/prompt.ts` (a lista de produtos está vazia até o comercial preencher).
+- Fase 3: gravar no Monday (Leads - Prospecção) e avisar o vendedor
 - Fase 4: número real (coexistência) e piloto
 
 ## Como publicar (quando as contas estiverem prontas)
@@ -17,6 +21,9 @@ Backend em Cloudflare Workers (plano gratuito) que recebe mensagens do WhatsApp 
    - `npx wrangler secret put WHATSAPP_TOKEN`
    - `npx wrangler secret put WHATSAPP_APP_SECRET`
    - `npx wrangler secret put WHATSAPP_VERIFY_TOKEN`
+   - `npx wrangler secret put ANTHROPIC_API_KEY`
+   - `npx wrangler secret put MONDAY_API_TOKEN` (token pessoal da API do Monday, em Avatar > Developers > My access tokens)
+   - Criar o KV: `npx wrangler kv namespace create CONVERSAS` e colocar o id em `wrangler.toml`
 4. `npm run deploy` e usar `https://<seu-worker>.workers.dev/webhook` como URL de callback no painel da Meta, com o mesmo verify token.
 
 ## Teste local
