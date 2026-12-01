@@ -7,10 +7,10 @@ compatibility_date = "2026-11-01"
 GRAPH_API_VERSION = "PREENCHER"
 MODEL = "claude-opus-5-5"
 
-# Conversas e controle de duplicidade (criar com: npx wrangler kv namespace create CONVERSAS)
+# Conversas e controle de duplicidade (namespace CONVERSAS, criado no painel do Cloudflare)
 [[kv_namespaces]]
 binding = "CONVERSAS"
-id = "PREENCHER"
+id = "123f51ecabeb44719b4268913f73b2e5"
 
 # Segredos (não versionar), configurar com:
 #   npx wrangler secret put WHATSAPP_TOKEN
