@@ -19,6 +19,7 @@ export interface Env {
   // Trava de teste: números (só dígitos, separados por vírgula) que o agente pode atender.
   // Vazio ou ausente = não atende ninguém. "*" = atende todos (só no piloto).
   ALLOWED_SENDERS?: string;
+  SEM_PAUSA?: string; // testes: envia as partes sem pausa
   // Base ERP (Base by Asaas): chave de API. Ausente = consulta de preço desligada.
   BASE_API_KEY?: string;
   // Armazenamento das conversas (Workers KV)
@@ -200,7 +201,35 @@ async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessa
   });
 
   await env.CONVERSAS.put(convKey, JSON.stringify(conversa), { expirationTtl: CONVERSA_TTL });
-  if (resposta) await sendText(env, phoneNumberId, msg.from, resposta);
+  if (resposta) await enviarEmPartes(env, phoneNumberId, msg.from, resposta);
+}
+
+/**
+ * Divide a resposta em mensagens curtas (separadas por linha em branco) e envia uma de cada vez,
+ * com uma pausa proporcional ao tamanho, como alguém digitando no WhatsApp.
+ */
+export function dividirMensagens(texto: string, maximo = 6): string[] {
+  const partes = texto
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (partes.length <= maximo) return partes;
+  // Junta o excedente na última, para não mandar mensagens demais
+  return [...partes.slice(0, maximo - 1), partes.slice(maximo - 1).join("\n\n")];
+}
+
+const PAUSA_MIN_MS = 800;
+const PAUSA_MAX_MS = 3000;
+
+async function enviarEmPartes(env: Env, phoneNumberId: string, to: string, texto: string): Promise<void> {
+  const partes = dividirMensagens(texto);
+  for (let i = 0; i < partes.length; i++) {
+    if (i > 0) {
+      const pausa = Math.min(PAUSA_MAX_MS, Math.max(PAUSA_MIN_MS, partes[i].length * 30));
+      await new Promise((r) => setTimeout(r, env.SEM_PAUSA ? 0 : pausa));
+    }
+    await sendText(env, phoneNumberId, to, partes[i]);
+  }
 }
 
 function numeroListado(lista: string | undefined, from: string): boolean {
