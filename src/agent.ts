@@ -114,7 +114,7 @@ export async function responder(
       // Não guarda a recusa no histórico; repassa a conversa para um humano
       conversa.status = "repassado";
       await deps.repassar(telefone, "outro", "O assistente não pôde continuar esta conversa.");
-      return "Vou verificar aqui e já te retorno 🙂";
+      return "Vou verificar e já te retorno.";
     }
 
     conversa.messages.push({ role: "assistant", content: response.content });
