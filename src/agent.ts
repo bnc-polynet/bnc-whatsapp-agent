@@ -92,6 +92,7 @@ export async function responder(
   deps: AgentDeps,
 ): Promise<string> {
   const client = new Anthropic({ apiKey: deps.apiKey, ...(deps.baseURL ? { baseURL: deps.baseURL } : {}) });
+  conversa.messages = limparHistorico(conversa.messages);
   conversa.messages.push({ role: "user", content: texto });
 
   const respostas: string[] = [];
@@ -163,4 +164,22 @@ export function agoraEmBrasilia(data: Date = new Date()): string {
     hour: "2-digit",
     minute: "2-digit",
   }).format(data);
+}
+
+/**
+ * Deixa no histórico das respostas anteriores só texto e chamadas de ferramenta.
+ * Blocos como raciocínio (thinking) ficam presos ao modelo que os gerou e podem ser
+ * recusados pela API quando a conversa continua em outro modelo (fallback).
+ */
+export function limparHistorico(messages: MessageParam[]): MessageParam[] {
+  const limpas: MessageParam[] = [];
+  for (const m of messages) {
+    if (m.role !== "assistant" || typeof m.content === "string") {
+      limpas.push(m);
+      continue;
+    }
+    const content = (m.content as any[]).filter((b) => b?.type === "text" || b?.type === "tool_use");
+    if (content.length > 0) limpas.push({ role: "assistant", content });
+  }
+  return limpas;
 }
