@@ -3,6 +3,10 @@ main = "src/index.ts"
 compatibility_date = "2026-11-01"
 workers_dev = true
 
+# Registros (logs) visíveis em Observability no painel do Cloudflare
+[observability]
+enabled = true
+
 [vars]
 # Versão da Graph API da Meta (v26.0 lançada em 2026-07-29; versões ficam suportadas por cerca de 2 anos)
 GRAPH_API_VERSION = "v26.0"
