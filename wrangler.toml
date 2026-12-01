@@ -12,6 +12,13 @@ enabled = true
 GRAPH_API_VERSION = "v26.0"
 MODEL = "claude-opus-5-5"
 BASE_API_URL = "https://api.baseerp.com.br" # sandbox: https://api-sandbox.baseerp.com.br
+# Frete aproximado (SuperFrete). Fica desligado até preencher CEP de origem, embalagem e contato,
+# e configurar o segredo SUPERFRETE_TOKEN.
+SUPERFRETE_API_URL = "https://api.superfrete.com" # sandbox: https://sandbox.superfrete.com
+SUPERFRETE_USER_AGENT = "" # "BNC Polynet Agente WhatsApp 1.0 (email-de-contato-tecnico)"
+FRETE_CEP_ORIGEM = "" # CEP de onde a mercadoria sai
+FRETE_BOBINA = "" # uma bobina embalada: "peso_kg,altura_cm,largura_cm,comprimento_cm", ex. "1.2,10,16,24"
+FRETE_SERVICOS = "2" # só Sedex (decisão de 2026-12-01). Códigos: 1 PAC, 2 SEDEX, 17 Mini Envios, 3 Jadlog, 31 Loggi, 33 J&T
 
 # Conversas e controle de duplicidade (namespace CONVERSAS, criado no painel do Cloudflare)
 [[kv_namespaces]]

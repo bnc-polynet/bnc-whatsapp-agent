@@ -35,7 +35,7 @@ export interface Env {
   SUPERFRETE_USER_AGENT?: string; // "Nome e versão (email para contato técnico)", exigido pela SuperFrete
   FRETE_CEP_ORIGEM?: string; // CEP de onde a mercadoria sai
   FRETE_BOBINA?: string; // embalagem de uma bobina: "peso_kg,altura_cm,largura_cm,comprimento_cm"
-  FRETE_SERVICOS?: string; // códigos da SuperFrete, ex.: "1,2" (PAC e SEDEX)
+  FRETE_SERVICOS?: string; // códigos da SuperFrete, ex.: "2" (só Sedex)
   ANTHROPIC_BASE_URL?: string; // só para testes locais
   GRAPH_BASE_URL?: string; // só para testes locais
   MONDAY_BASE_URL?: string; // só para testes locais
