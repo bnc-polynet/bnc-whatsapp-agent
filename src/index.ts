@@ -7,6 +7,7 @@
 
 import { responder, type Conversa } from "./agent";
 import { buscarProdutos, produtosParaAgente } from "./base";
+import { cotarFrete, freteParaAgente, lerEmbalagem, normalizarCep } from "./frete";
 import { contextoParaAgente, identificarCliente, paraEnvio, soDigitos, variacoes } from "./monday";
 
 export interface Env {
@@ -22,12 +23,19 @@ export interface Env {
   SEM_PAUSA?: string; // testes: envia as partes sem pausa
   // Base ERP (Base by Asaas): chave de API. Ausente = consulta de preço desligada.
   BASE_API_KEY?: string;
+  // SuperFrete: token da API. Ausente (ou sem CEP de origem e embalagem) = cálculo de frete desligado.
+  SUPERFRETE_TOKEN?: string;
   // Armazenamento das conversas (Workers KV)
   CONVERSAS: KVNamespace;
   // Variáveis comuns (wrangler.toml)
   GRAPH_API_VERSION: string; // ex.: a versão exibida no painel do app
   MODEL: string; // modelo do Claude
   BASE_API_URL?: string; // sandbox ou produção do Base ERP
+  SUPERFRETE_API_URL?: string; // produção https://api.superfrete.com, sandbox https://sandbox.superfrete.com
+  SUPERFRETE_USER_AGENT?: string; // "Nome e versão (email para contato técnico)", exigido pela SuperFrete
+  FRETE_CEP_ORIGEM?: string; // CEP de onde a mercadoria sai
+  FRETE_BOBINA?: string; // embalagem de uma bobina: "peso_kg,altura_cm,largura_cm,comprimento_cm"
+  FRETE_SERVICOS?: string; // códigos da SuperFrete, ex.: "2" (só Sedex)
   ANTHROPIC_BASE_URL?: string; // só para testes locais
   GRAPH_BASE_URL?: string; // só para testes locais
   MONDAY_BASE_URL?: string; // só para testes locais
@@ -194,6 +202,26 @@ async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessa
           },
         }
       : {}),
+    ...(freteLigado(env)
+      ? {
+          cotarFrete: async (cep: string, quantidadeKg: number) => {
+            const opcoes = await cotarFrete(
+              {
+                token: env.SUPERFRETE_TOKEN!,
+                baseURL: env.SUPERFRETE_API_URL,
+                userAgent: env.SUPERFRETE_USER_AGENT!,
+                cepOrigem: env.FRETE_CEP_ORIGEM!,
+                bobina: lerEmbalagem(env.FRETE_BOBINA)!,
+                servicos: env.FRETE_SERVICOS,
+              },
+              cep,
+              quantidadeKg,
+            );
+            console.log("cotar_frete", { cepPrefixo: normalizarCep(cep).slice(0, 5), quantidadeKg, opcoes: opcoes.length });
+            return freteParaAgente(opcoes, quantidadeKg);
+          },
+        }
+      : {}),
     repassar: async (telefone, natureza, resumo) => {
       const contato = conversa.cliente?.contatos[0];
       console.log("repassar_ao_vendedor", telefone, natureza, contato ? `${contato.nome} (${contato.id})` : "não identificado", resumo);
@@ -231,6 +259,11 @@ async function enviarEmPartes(env: Env, phoneNumberId: string, to: string, texto
     }
     await sendText(env, phoneNumberId, to, partes[i]);
   }
+}
+
+/** O frete só liga com token, CEP de origem, embalagem da bobina e contato técnico configurados. */
+export function freteLigado(env: Env): boolean {
+  return !!(env.SUPERFRETE_TOKEN && normalizarCep(env.FRETE_CEP_ORIGEM ?? "") && lerEmbalagem(env.FRETE_BOBINA) && env.SUPERFRETE_USER_AGENT);
 }
 
 function numeroListado(lista: string | undefined, from: string): boolean {

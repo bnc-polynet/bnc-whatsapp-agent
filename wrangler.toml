@@ -12,6 +12,13 @@ enabled = true
 GRAPH_API_VERSION = "v26.0"
 MODEL = "claude-opus-5-5"
 BASE_API_URL = "https://api.baseerp.com.br" # sandbox: https://api-sandbox.baseerp.com.br
+# Frete aproximado (SuperFrete). Fica desligado até preencher CEP de origem, embalagem e contato,
+# e configurar o segredo SUPERFRETE_TOKEN.
+SUPERFRETE_API_URL = "https://api.superfrete.com" # sandbox: https://sandbox.superfrete.com
+SUPERFRETE_USER_AGENT = "BNC Polynet Agente WhatsApp 1.0 (contato@polynet.com.br)"
+FRETE_CEP_ORIGEM = "89203077" # CEP de onde a mercadoria sai
+FRETE_BOBINA = "1,12,12,12" # uma bobina embalada: "peso_kg,altura_cm,largura_cm,comprimento_cm" (1 kg por bobina, 12x12x12 cm)
+FRETE_SERVICOS = "2" # só Sedex (decisão de 2026-12-01). Códigos: 1 PAC, 2 SEDEX, 17 Mini Envios, 3 Jadlog, 31 Loggi, 33 J&T
 
 # Conversas e controle de duplicidade (namespace CONVERSAS, criado no painel do Cloudflare)
 [[kv_namespaces]]
@@ -26,6 +33,7 @@ id = "123f51ecabeb44719b4268913f73b2e5"
 #   npx wrangler secret put MONDAY_API_TOKEN
 #   ALLOWED_SENDERS (secret): números que o agente pode atender nos testes, separados por vírgula
 #   BASE_API_KEY (secret, opcional): chave de API do Base ERP; sem ela o agente usa a tabela PRECOS
+#   SUPERFRETE_TOKEN (secret, opcional): token da API da SuperFrete; sem ele o agente não cota frete
 
 # Previews (publicações de teste dos PRs). Não recebem mensagens da Meta e não têm os segredos,
 # então não respondem ninguém. Usam o mesmo KV só para a montagem funcionar.

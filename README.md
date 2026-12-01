@@ -10,6 +10,7 @@ Backend em Cloudflare Workers (plano gratuito) que recebe mensagens do WhatsApp 
   2. **Por que escreveu:** descobre a natureza do contato (nova cotação, pedido em andamento, pós-venda, financeiro, fornecedor, pediu pessoa, outro). Em nova cotação, coleta produto, quantidade e cidade/UF.
   3. **Repasse:** chama `registrar_lead` (só em nova cotação) e `repassar_ao_vendedor` com a natureza, e para de responder depois do repasse.
   Conversas ficam no Workers KV por 7 dias. O roteiro e as naturezas ficam em `src/prompt.ts` (a lista de produtos está vazia até o comercial preencher).
+- **Frete aproximado (SuperFrete):** ferramenta `cotar_frete` (`src/frete.ts`), só cotação, nada é contratado. Liga quando houver o segredo `SUPERFRETE_TOKEN` e as variáveis `FRETE_CEP_ORIGEM`, `FRETE_BOBINA` e `SUPERFRETE_USER_AGENT` preenchidas no `wrangler.toml`.
 - Fase 3: gravar no Monday (Leads - Prospecção) e avisar o vendedor
 - Fase 4: número real (coexistência) e piloto
 
