@@ -62,6 +62,17 @@ export function variacoes(numero: string): Set<string> {
   return out;
 }
 
+/**
+ * Número no formato de envio: celular brasileiro sempre com o nono dígito.
+ * A Meta entrega alguns números do Brasil sem o 9 (ex.: 554791770570), mas a lista de
+ * destinatários do número de teste só aceita o número como foi cadastrado (com o 9).
+ */
+export function paraEnvio(numero: string): string {
+  const d = soDigitos(numero);
+  if (d.length === 12 && d.startsWith("55") && /^[6-9]/.test(d.slice(4))) return `${d.slice(0, 4)}9${d.slice(4)}`;
+  return d;
+}
+
 type Fetcher = typeof fetch;
 
 export interface MondayConfig {

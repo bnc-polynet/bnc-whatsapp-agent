@@ -6,7 +6,7 @@
  */
 
 import { responder, type Conversa } from "./agent";
-import { contextoParaAgente, identificarCliente, variacoes } from "./monday";
+import { contextoParaAgente, identificarCliente, paraEnvio, variacoes } from "./monday";
 
 export interface Env {
   // Segredos (wrangler secret put ...), nunca no código
@@ -194,7 +194,7 @@ async function sendText(env: Env, phoneNumberId: string, to: string, body: strin
       Authorization: `Bearer ${env.WHATSAPP_TOKEN}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body } }),
+    body: JSON.stringify({ messaging_product: "whatsapp", to: paraEnvio(to), type: "text", text: { body } }),
   });
   if (!res.ok) console.error("Falha ao enviar mensagem", res.status, await res.text());
   else console.log("Mensagem enviada");
