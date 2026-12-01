@@ -117,7 +117,8 @@ async function handlePayload(payload: any, env: Env): Promise<void> {
         try {
           await handleMessage(env, phoneNumberId, msg);
         } catch (err) {
-          console.error("Erro ao processar mensagem", msg.id, err);
+          const e = err as { status?: number; error?: unknown; message?: string };
+          console.error("Erro ao processar mensagem", msg.id, JSON.stringify({ status: e?.status, erro: e?.error ?? e?.message ?? String(err) }));
         }
       }
     }
