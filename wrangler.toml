@@ -1,10 +1,11 @@
 name = "bnc-whatsapp-agent"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
+workers_dev = true
 
 [vars]
-# Preencher com a versão da Graph API exibida no painel do app da Meta (ex.: "vXX.0")
-GRAPH_API_VERSION = "PREENCHER"
+# Versão da Graph API da Meta (v26.0 lançada em 2026-07-29; versões ficam suportadas por cerca de 2 anos)
+GRAPH_API_VERSION = "v26.0"
 MODEL = "claude-opus-5-5"
 
 # Conversas e controle de duplicidade (namespace CONVERSAS, criado no painel do Cloudflare)
@@ -18,3 +19,14 @@ id = "123f51ecabeb44719b4268913f73b2e5"
 #   npx wrangler secret put WHATSAPP_VERIFY_TOKEN
 #   npx wrangler secret put ANTHROPIC_API_KEY
 #   npx wrangler secret put MONDAY_API_TOKEN
+#   ALLOWED_SENDERS (secret): números que o agente pode atender nos testes, separados por vírgula
+
+# Previews (publicações de teste dos PRs). Não recebem mensagens da Meta e não têm os segredos,
+# então não respondem ninguém. Usam o mesmo KV só para a montagem funcionar.
+[previews.vars]
+GRAPH_API_VERSION = "v26.0"
+MODEL = "claude-opus-5-5"
+
+[[previews.kv_namespaces]]
+binding = "CONVERSAS"
+id = "123f51ecabeb44719b4268913f73b2e5"
