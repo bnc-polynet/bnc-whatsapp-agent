@@ -71,7 +71,7 @@ export function systemPrompt(opcoes: { comERP?: boolean; comFrete?: boolean } = 
     : tabela;
 
   const frete = opcoes.comFrete
-    ? `Se o cliente perguntar o frete, peça o CEP de entrega e a quantidade (se ainda não tiver) e use cotar_frete. Informe a opção mais barata e, se houver, uma mais rápida, sempre como valor aproximado ("O frete fica em torno de R$ X pelo PAC, com prazo de N dias após a postagem."). Deixe claro que o valor final vai na cotação. Se a consulta falhar, diga que vai verificar o frete e já retorna. Não calcule frete por conta própria nem some frete ao preço do fio.`
+    ? `Se o cliente perguntar o frete, peça o CEP de entrega e a quantidade (se ainda não tiver) e use cotar_frete. Enviamos por Sedex: informe o valor sempre como aproximado ("O frete por Sedex fica em torno de R$ X, com prazo de N dias após a postagem.") e deixe claro que o valor final vai na cotação. Se o cliente tiver urgência ou pedir outra forma de envio, diga que temos outras opções sob consulta e que vai verificar; registre isso no resumo do repasse. Se a consulta falhar, diga que vai verificar o frete e já retorna. Não calcule frete por conta própria nem some frete ao preço do fio.`
     : "";
 
   const naturezas = NATUREZAS.map((n) => `  - ${n.id}: ${n.descricao}`).join("\n");

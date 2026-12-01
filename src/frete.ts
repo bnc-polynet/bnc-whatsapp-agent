@@ -69,7 +69,7 @@ export async function cotarFrete(cfg: FreteConfig, cepDestino: string, quantidad
     body: JSON.stringify({
       from: { postal_code: normalizarCep(cfg.cepOrigem) },
       to: { postal_code: to },
-      services: cfg.servicos || "1,2",
+      services: cfg.servicos || "2",
       options: { own_hand: false, receipt: false, insurance_value: 0, use_insurance_value: false },
       products: [
         {
