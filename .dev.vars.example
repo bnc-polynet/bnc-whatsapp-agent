@@ -1,0 +1,4 @@
+# Copie para .dev.vars (não versionado) para testar localmente com `npm run dev`
+WHATSAPP_TOKEN=
+WHATSAPP_APP_SECRET=
+WHATSAPP_VERIFY_TOKEN=
