@@ -14,8 +14,10 @@ export const PRODUTOS: string[] = [
 
 // PREENCHER com o comercial: preço de tabela por kg, que o agente pode informar quando perguntarem.
 // Manter em dia (câmbio). Enquanto estiver vazio, o agente não informa preço e diz que o vendedor envia.
-export const PRECOS: { produto: string; precoKg: string }[] = [];
-export const PRECOS_ATUALIZADOS_EM = ""; // ex.: "2026-12-01"
+export const PRECOS: { produto: string; precoKg: string }[] = [
+  { produto: "fio revestido em cobre (cobreado), qualquer diâmetro", precoKg: "R$ 6.800" },
+];
+export const PRECOS_ATUALIZADOS_EM = "2026-12-01";
 
 // Naturezas de contato que o agente procura entender (proposta, a validar com o comercial).
 export const NATUREZAS: { id: string; descricao: string }[] = [
