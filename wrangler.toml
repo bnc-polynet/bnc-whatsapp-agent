@@ -11,7 +11,7 @@ enabled = true
 # Versão da Graph API da Meta (v26.0 lançada em 2026-07-29; versões ficam suportadas por cerca de 2 anos)
 GRAPH_API_VERSION = "v26.0"
 MODEL = "claude-opus-5-5"
-BASE_API_URL = "https://api-sandbox.baseerp.com.br" # trocar para https://api.baseerp.com.br em produção
+BASE_API_URL = "https://api.baseerp.com.br" # sandbox: https://api-sandbox.baseerp.com.br
 
 # Conversas e controle de duplicidade (namespace CONVERSAS, criado no painel do Cloudflare)
 [[kv_namespaces]]
