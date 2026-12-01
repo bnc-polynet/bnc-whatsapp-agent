@@ -6,6 +6,7 @@
  */
 
 import { responder, type Conversa } from "./agent";
+import { contextoParaAgente, identificarCliente } from "./monday";
 
 export interface Env {
   // Segredos (wrangler secret put ...), nunca no código
@@ -13,6 +14,7 @@ export interface Env {
   WHATSAPP_APP_SECRET: string; // segredo do app da Meta, para validar a assinatura
   WHATSAPP_VERIFY_TOKEN: string; // texto livre combinado com o painel da Meta
   ANTHROPIC_API_KEY: string; // chave da API do Claude
+  MONDAY_API_TOKEN: string; // token pessoal da API do Monday (só leitura nesta fase)
   // Armazenamento das conversas (Workers KV)
   CONVERSAS: KVNamespace;
   // Variáveis comuns (wrangler.toml)
@@ -20,6 +22,7 @@ export interface Env {
   MODEL: string; // modelo do Claude
   ANTHROPIC_BASE_URL?: string; // só para testes locais
   GRAPH_BASE_URL?: string; // só para testes locais
+  MONDAY_BASE_URL?: string; // só para testes locais
 }
 
 interface IncomingMessage {
@@ -130,17 +133,32 @@ async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessa
     return;
   }
 
+  // Reconhece o cliente pelo número, uma vez por conversa
+  if (!conversa.cliente) {
+    try {
+      conversa.cliente = await identificarCliente(
+        { token: env.MONDAY_API_TOKEN, baseURL: env.MONDAY_BASE_URL },
+        msg.from,
+      );
+    } catch (err) {
+      console.error("Falha ao consultar o Monday", err);
+      // Não guarda o erro, para tentar de novo na próxima mensagem
+    }
+  }
+
   const resposta = await responder(conversa, msg.from, msg.text.body, {
     apiKey: env.ANTHROPIC_API_KEY,
     model: env.MODEL,
     baseURL: env.ANTHROPIC_BASE_URL,
+    contextoCliente: contextoParaAgente(conversa.cliente ?? { encontrado: false, contatos: [], erro: "indisponível" }),
     // Fase 3: gravar no Monday (quadro Leads - Prospecção). Por ora, só registra no log.
     registrarLead: async (telefone, dados) => {
       console.log("registrar_lead", telefone, JSON.stringify(dados));
       return "Lead registrado.";
     },
-    repassar: async (telefone, motivo, resumo) => {
-      console.log("repassar_ao_vendedor", telefone, motivo, resumo);
+    repassar: async (telefone, natureza, resumo) => {
+      const contato = conversa.cliente?.contatos[0];
+      console.log("repassar_ao_vendedor", telefone, natureza, contato ? `${contato.nome} (${contato.id})` : "não identificado", resumo);
       return "Conversa repassada ao vendedor.";
     },
   });

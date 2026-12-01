@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { systemPrompt } from "./prompt";
+import { systemPrompt, NATUREZAS } from "./prompt";
+import type { Identificacao } from "./monday";
 
 type MessageParam = Anthropic.Beta.Messages.BetaMessageParam;
 type Tool = Anthropic.Beta.Messages.BetaTool;
@@ -8,6 +9,7 @@ export interface Conversa {
   status: "triagem" | "repassado";
   messages: MessageParam[];
   lead?: Record<string, string>;
+  cliente?: Identificacao; // resultado da consulta ao Monday, feita uma vez por conversa
   updatedAt: string;
 }
 
@@ -15,15 +17,16 @@ export interface AgentDeps {
   apiKey: string;
   baseURL?: string; // só para testes locais
   model: string;
+  contextoCliente: string; // o que o CRM sabe sobre quem escreve
   registrarLead: (telefone: string, dados: Record<string, string>) => Promise<string>;
-  repassar: (telefone: string, motivo: string, resumo: string) => Promise<string>;
+  repassar: (telefone: string, natureza: string, resumo: string) => Promise<string>;
 }
 
 const TOOLS: Tool[] = [
   {
     name: "registrar_lead",
     description:
-      "Registra o lead no CRM com os dados coletados na triagem. Chame uma vez, quando tiver os dados ou o que o cliente quis informar.",
+      "Registra um pedido de cotação no CRM. Use só quando a natureza do contato for nova_cotacao, uma vez, antes de repassar.",
     strict: true,
     input_schema: {
       type: "object",
@@ -48,13 +51,14 @@ const TOOLS: Tool[] = [
       type: "object",
       additionalProperties: false,
       properties: {
-        motivo: {
+        natureza: {
           type: "string",
-          enum: ["triagem_concluida", "pediu_humano", "fora_do_escopo", "outro"],
+          enum: NATUREZAS.map((n) => n.id),
+          description: "A natureza do contato que você identificou na conversa",
         },
         resumo: { type: "string", description: "O que o vendedor precisa saber, em até 3 frases" },
       },
-      required: ["motivo", "resumo"],
+      required: ["natureza", "resumo"],
     },
   },
 ];
@@ -79,7 +83,10 @@ export async function responder(
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "low" },
-      system: [{ type: "text", text: systemPrompt(), cache_control: { type: "ephemeral" } }],
+      system: [
+        { type: "text", text: systemPrompt(), cache_control: { type: "ephemeral" } },
+        { type: "text", text: `Contexto do CRM sobre quem está escrevendo:\n${deps.contextoCliente}` },
+      ],
       tools: TOOLS,
       messages: conversa.messages,
     });
@@ -111,7 +118,7 @@ export async function responder(
           content = await deps.registrarLead(telefone, input);
         } else if (tu.name === "repassar_ao_vendedor") {
           conversa.status = "repassado";
-          content = await deps.repassar(telefone, input.motivo ?? "outro", input.resumo ?? "");
+          content = await deps.repassar(telefone, input.natureza ?? "outro", input.resumo ?? "");
         } else {
           content = `Ferramenta desconhecida: ${tu.name}`;
         }
