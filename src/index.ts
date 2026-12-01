@@ -6,7 +6,7 @@
  */
 
 import { responder, type Conversa } from "./agent";
-import { contextoParaAgente, identificarCliente, paraEnvio, variacoes } from "./monday";
+import { contextoParaAgente, identificarCliente, paraEnvio, soDigitos, variacoes } from "./monday";
 
 export interface Env {
   // Segredos (wrangler secret put ...), nunca no código
@@ -188,14 +188,24 @@ function remetentePermitido(lista: string | undefined, from: string): boolean {
 }
 
 async function sendText(env: Env, phoneNumberId: string, to: string, body: string): Promise<void> {
-  const res = await fetch(`${env.GRAPH_BASE_URL ?? "https://graph.facebook.com"}/${env.GRAPH_API_VERSION}/${phoneNumberId}/messages`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.WHATSAPP_TOKEN}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ messaging_product: "whatsapp", to: paraEnvio(to), type: "text", text: { body } }),
-  });
-  if (!res.ok) console.error("Falha ao enviar mensagem", res.status, await res.text());
-  else console.log("Mensagem enviada");
+  // Tenta primeiro com o nono dígito; se a Meta recusar o destinatário (131030),
+  // tenta as outras grafias do mesmo número (com e sem o 9) antes de desistir.
+  const tentativas = [...new Set([paraEnvio(to), soDigitos(to), ...variacoes(to)])];
+  for (const destino of tentativas) {
+    const res = await fetch(`${env.GRAPH_BASE_URL ?? "https://graph.facebook.com"}/${env.GRAPH_API_VERSION}/${phoneNumberId}/messages`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.WHATSAPP_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ messaging_product: "whatsapp", to: destino, type: "text", text: { body } }),
+    });
+    if (res.ok) {
+      console.log("Mensagem enviada", { recebidoDe: to, enviadoPara: destino });
+      return;
+    }
+    const erro = await res.text();
+    console.error("Falha ao enviar mensagem", res.status, { recebidoDe: to, enviadoPara: destino }, erro);
+    if (!erro.includes("131030")) return;
+  }
 }
