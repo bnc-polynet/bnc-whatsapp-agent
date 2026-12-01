@@ -22,7 +22,8 @@ Backend em Cloudflare Workers (plano gratuito) que recebe mensagens do WhatsApp 
    - `npx wrangler secret put WHATSAPP_APP_SECRET`
    - `npx wrangler secret put WHATSAPP_VERIFY_TOKEN`
    - `npx wrangler secret put ANTHROPIC_API_KEY`
-   - `npx wrangler secret put MONDAY_API_TOKEN` (token pessoal da API do Monday, em Avatar > Developers > My access tokens)
+   - `npx wrangler secret put MONDAY_API_TOKEN`
+   - `ALLOWED_SENDERS` (segredo): números que o agente pode atender, separados por vírgula. Vazio = ninguém; `*` = todos (só no piloto) (token pessoal da API do Monday, em Avatar > Developers > My access tokens)
    - Criar o KV: `npx wrangler kv namespace create CONVERSAS` e colocar o id em `wrangler.toml`
 4. `npm run deploy` e usar `https://<seu-worker>.workers.dev/webhook` como URL de callback no painel da Meta, com o mesmo verify token.
 

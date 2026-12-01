@@ -6,7 +6,7 @@
  */
 
 import { responder, type Conversa } from "./agent";
-import { contextoParaAgente, identificarCliente } from "./monday";
+import { contextoParaAgente, identificarCliente, variacoes } from "./monday";
 
 export interface Env {
   // Segredos (wrangler secret put ...), nunca no código
@@ -15,6 +15,9 @@ export interface Env {
   WHATSAPP_VERIFY_TOKEN: string; // texto livre combinado com o painel da Meta
   ANTHROPIC_API_KEY: string; // chave da API do Claude
   MONDAY_API_TOKEN: string; // token pessoal da API do Monday (só leitura nesta fase)
+  // Trava de teste: números (só dígitos, separados por vírgula) que o agente pode atender.
+  // Vazio ou ausente = não atende ninguém. "*" = atende todos (só no piloto).
+  ALLOWED_SENDERS?: string;
   // Armazenamento das conversas (Workers KV)
   CONVERSAS: KVNamespace;
   // Variáveis comuns (wrangler.toml)
@@ -113,6 +116,12 @@ async function handlePayload(payload: any, env: Env): Promise<void> {
 }
 
 async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessage): Promise<void> {
+  // Trava de teste: só atende quem está na lista
+  if (!remetentePermitido(env.ALLOWED_SENDERS, msg.from)) {
+    console.log("Remetente fora da lista de teste, ignorado");
+    return;
+  }
+
   // A Meta pode reenviar o mesmo evento; ignora mensagens já processadas
   const dedupKey = `msg:${msg.id}`;
   if (await env.CONVERSAS.get(dedupKey)) return;
@@ -165,6 +174,13 @@ async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessa
 
   await env.CONVERSAS.put(convKey, JSON.stringify(conversa), { expirationTtl: CONVERSA_TTL });
   if (resposta) await sendText(env, phoneNumberId, msg.from, resposta);
+}
+
+function remetentePermitido(lista: string | undefined, from: string): boolean {
+  const itens = (lista ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (itens.includes("*")) return true;
+  const alvo = variacoes(from);
+  return itens.some((n) => [...variacoes(n)].some((v) => alvo.has(v)));
 }
 
 async function sendText(env: Env, phoneNumberId: string, to: string, body: string): Promise<void> {

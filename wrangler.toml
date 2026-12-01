@@ -1,6 +1,7 @@
 name = "bnc-whatsapp-agent"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
+workers_dev = true
 
 [vars]
 # Preencher com a versão da Graph API exibida no painel do app da Meta (ex.: "vXX.0")
@@ -18,3 +19,4 @@ id = "123f51ecabeb44719b4268913f73b2e5"
 #   npx wrangler secret put WHATSAPP_VERIFY_TOKEN
 #   npx wrangler secret put ANTHROPIC_API_KEY
 #   npx wrangler secret put MONDAY_API_TOKEN
+#   ALLOWED_SENDERS (secret): números que o agente pode atender nos testes, separados por vírgula
