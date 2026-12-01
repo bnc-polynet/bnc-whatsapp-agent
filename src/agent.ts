@@ -34,12 +34,14 @@ const TOOLS: Tool[] = [
       properties: {
         nome: { type: "string", description: "Nome do contato, ou vazio" },
         empresa: { type: "string", description: "Empresa, ou vazio" },
-        produto: { type: "string", description: "Produto de interesse, nas palavras do cliente" },
-        quantidade: { type: "string", description: "Quantidade aproximada, ou vazio" },
-        cidade_uf: { type: "string", description: "Cidade e UF, ou vazio" },
+        cnpj: { type: "string", description: "CNPJ informado pelo cliente, ou vazio" },
+        produto: { type: "string", description: "Tipo e diâmetro do fio, nas palavras do cliente" },
+        quantidade: { type: "string", description: "Quantidade em kg ou bobinas, ou vazio" },
+        cidade_uf: { type: "string", description: "Endereço ou cidade e UF de entrega, ou vazio" },
+        urgencia: { type: "string", description: "Urgência ou prazo desejado, ou vazio" },
         resumo: { type: "string", description: "Resumo da conversa em até 3 frases" },
       },
-      required: ["nome", "empresa", "produto", "quantidade", "cidade_uf", "resumo"],
+      required: ["nome", "empresa", "cnpj", "produto", "quantidade", "cidade_uf", "urgencia", "resumo"],
     },
   },
   {
