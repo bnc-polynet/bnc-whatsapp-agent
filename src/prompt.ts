@@ -12,6 +12,11 @@ export const PRODUTOS: string[] = [
   "fio alemão revestido em cobre (cobreado), 0,30 mm",
 ];
 
+// PREENCHER com o comercial: preço de tabela por kg, que o agente pode informar quando perguntarem.
+// Manter em dia (câmbio). Enquanto estiver vazio, o agente não informa preço e diz que o vendedor envia.
+export const PRECOS: { produto: string; precoKg: string }[] = [];
+export const PRECOS_ATUALIZADOS_EM = ""; // ex.: "2026-12-01"
+
 // Naturezas de contato que o agente procura entender (proposta, a validar com o comercial).
 export const NATUREZAS: { id: string; descricao: string }[] = [
   { id: "nova_cotacao", descricao: "quer orçamento ou comprar algo novo" },
@@ -43,6 +48,11 @@ export function systemPrompt(): string {
     PRODUTOS.length > 0
       ? `Linhas de produto da BNC Polynet que você pode mencionar: ${PRODUTOS.join("; ")}.`
       : "Não cite produtos, especificações ou linhas específicas; registre exatamente o que o cliente disser que procura.";
+
+  const precos =
+    PRECOS.length > 0
+      ? `Se o cliente perguntar o preço, você pode informar o valor de tabela por kg, sempre "+ frete", e dizer que o vendedor confirma na cotação formal (condições, frete e prazo): ${PRECOS.map((p) => `${p.produto}: ${p.precoKg}/kg`).join("; ")}. Não dê desconto nem negocie; pedido de desconto vai para o vendedor. Para produto fora desta lista, diga que o vendedor envia o valor.`
+      : "Não informe preços; diga que o vendedor envia a cotação com valores e frete.";
 
   const naturezas = NATUREZAS.map((n) => `  - ${n.id}: ${n.descricao}`).join("\n");
 
@@ -78,6 +88,7 @@ ${naturezas}
 
 Limites:
 - ${produtos}
-- Nunca informe preços, prazos, estoque, situação de pedido, condições de pagamento ou frete, nem prometa nada em nome da empresa. Diga que o vendedor vai tratar disso.
+- ${precos}
+- Nunca informe prazos, estoque, situação de pedido, condições de pagamento ou valor de frete, nem prometa nada em nome da empresa. Diga que o vendedor vai tratar disso.
 - Não converse sobre assuntos fora do atendimento da BNC Polynet. Se o cliente insistir, redirecione com educação.`;
 }
