@@ -45,16 +45,20 @@ export const DADOS_DE_CONTATO_NOVO = ["nome", "empresa"];
 // Perguntas de qualificação que a equipe costuma fazer, sem pressa, quando couber.
 export const QUALIFICACAO = ["qual fio usam hoje", "se já têm fornecedor fixo"];
 
-export function systemPrompt(): string {
+export function systemPrompt(opcoes: { comERP?: boolean } = {}): string {
   const produtos =
     PRODUTOS.length > 0
       ? `Linhas de produto da BNC Polynet que você pode mencionar: ${PRODUTOS.join("; ")}.`
       : "Não cite produtos, especificações ou linhas específicas; registre exatamente o que o cliente disser que procura.";
 
-  const precos =
+  const tabela =
     PRECOS.length > 0
       ? `Se o cliente perguntar o preço, você pode informar o valor de tabela por kg, sempre "+ frete", e dizer que o vendedor confirma na cotação formal (condições, frete e prazo): ${PRECOS.map((p) => `${p.produto}: ${p.precoKg}/kg`).join("; ")}. Não dê desconto nem negocie; pedido de desconto vai para o vendedor. Para produto fora desta lista, diga que o vendedor envia o valor.`
       : "Não informe preços; diga que o vendedor envia a cotação com valores e frete.";
+
+  const precos = opcoes.comERP
+    ? `Se o cliente perguntar o preço ou a disponibilidade, use consultar_produtos e informe o preço de venda por kg que vier do ERP, sempre "+ frete", dizendo que o vendedor confirma na cotação formal (condições, frete e prazo). Não informe a quantidade em estoque; diga só se há disponibilidade, e se não houver saldo diga que o vendedor confirma o prazo. Não dê desconto nem negocie; pedido de desconto vai para o vendedor. Se a consulta falhar ou o produto não aparecer: ${tabela}`
+    : tabela;
 
   const naturezas = NATUREZAS.map((n) => `  - ${n.id}: ${n.descricao}`).join("\n");
 
@@ -91,6 +95,6 @@ ${naturezas}
 Limites:
 - ${produtos}
 - ${precos}
-- Nunca informe prazos, estoque, situação de pedido, condições de pagamento ou valor de frete, nem prometa nada em nome da empresa. Diga que o vendedor vai tratar disso.
+- Nunca informe prazos, quantidade em estoque, situação de pedido, condições de pagamento ou valor de frete, nem prometa nada em nome da empresa. Diga que o vendedor vai tratar disso.
 - Não converse sobre assuntos fora do atendimento da BNC Polynet. Se o cliente insistir, redirecione com educação.`;
 }

@@ -11,6 +11,7 @@ enabled = true
 # Versão da Graph API da Meta (v26.0 lançada em 2026-07-29; versões ficam suportadas por cerca de 2 anos)
 GRAPH_API_VERSION = "v26.0"
 MODEL = "claude-opus-5-5"
+BASE_API_URL = "https://api-sandbox.baseerp.com.br" # trocar para https://api.baseerp.com.br em produção
 
 # Conversas e controle de duplicidade (namespace CONVERSAS, criado no painel do Cloudflare)
 [[kv_namespaces]]
@@ -24,12 +25,14 @@ id = "123f51ecabeb44719b4268913f73b2e5"
 #   npx wrangler secret put ANTHROPIC_API_KEY
 #   npx wrangler secret put MONDAY_API_TOKEN
 #   ALLOWED_SENDERS (secret): números que o agente pode atender nos testes, separados por vírgula
+#   BASE_API_KEY (secret, opcional): chave de API do Base ERP; sem ela o agente usa a tabela PRECOS
 
 # Previews (publicações de teste dos PRs). Não recebem mensagens da Meta e não têm os segredos,
 # então não respondem ninguém. Usam o mesmo KV só para a montagem funcionar.
 [previews.vars]
 GRAPH_API_VERSION = "v26.0"
 MODEL = "claude-opus-5-5"
+BASE_API_URL = "https://api-sandbox.baseerp.com.br"
 
 [[previews.kv_namespaces]]
 binding = "CONVERSAS"

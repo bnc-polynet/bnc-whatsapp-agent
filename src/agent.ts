@@ -20,6 +20,8 @@ export interface AgentDeps {
   contextoCliente: string; // o que o CRM sabe sobre quem escreve
   registrarLead: (telefone: string, dados: Record<string, string>) => Promise<string>;
   repassar: (telefone: string, natureza: string, resumo: string) => Promise<string>;
+  // Consulta de preço e estoque no ERP (Base). Ausente = ferramenta desligada.
+  consultarProdutos?: (termo: string) => Promise<string>;
 }
 
 const TOOLS: Tool[] = [
@@ -65,7 +67,22 @@ const TOOLS: Tool[] = [
   },
 ];
 
-const MAX_ITERACOES = 4;
+const TOOL_CONSULTA: Tool = {
+  name: "consultar_produtos",
+  description:
+    "Consulta no ERP os produtos da Polynet com preço de venda atual e se há saldo em estoque. Use quando o cliente perguntar preço ou disponibilidade, ou para confirmar o nome do produto.",
+  strict: true,
+  input_schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      termo: { type: "string", description: "Parte do nome ou código do produto (ex.: titânio, NiCr, cobre). Vazio lista todos." },
+    },
+    required: ["termo"],
+  },
+};
+
+const MAX_ITERACOES = 5;
 
 /** Processa uma mensagem do cliente e devolve o texto a enviar (ou vazio). */
 export async function responder(
@@ -86,10 +103,10 @@ export async function responder(
       fallbacks: "default",
       output_config: { effort: "low" },
       system: [
-        { type: "text", text: systemPrompt(), cache_control: { type: "ephemeral" } },
+        { type: "text", text: systemPrompt({ comERP: !!deps.consultarProdutos }), cache_control: { type: "ephemeral" } },
         { type: "text", text: `Contexto do CRM sobre quem está escrevendo:\n${deps.contextoCliente}` },
       ],
-      tools: TOOLS,
+      tools: deps.consultarProdutos ? [...TOOLS, TOOL_CONSULTA] : TOOLS,
       messages: conversa.messages,
     });
 
@@ -118,6 +135,8 @@ export async function responder(
         if (tu.name === "registrar_lead") {
           conversa.lead = input;
           content = await deps.registrarLead(telefone, input);
+        } else if (tu.name === "consultar_produtos" && deps.consultarProdutos) {
+          content = await deps.consultarProdutos(input.termo ?? "");
         } else if (tu.name === "repassar_ao_vendedor") {
           conversa.status = "repassado";
           content = await deps.repassar(telefone, input.natureza ?? "outro", input.resumo ?? "");

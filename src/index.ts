@@ -6,6 +6,7 @@
  */
 
 import { responder, type Conversa } from "./agent";
+import { buscarProdutos, produtosParaAgente } from "./base";
 import { contextoParaAgente, identificarCliente, paraEnvio, soDigitos, variacoes } from "./monday";
 
 export interface Env {
@@ -18,11 +19,14 @@ export interface Env {
   // Trava de teste: números (só dígitos, separados por vírgula) que o agente pode atender.
   // Vazio ou ausente = não atende ninguém. "*" = atende todos (só no piloto).
   ALLOWED_SENDERS?: string;
+  // Base ERP (Base by Asaas): chave de API. Ausente = consulta de preço desligada.
+  BASE_API_KEY?: string;
   // Armazenamento das conversas (Workers KV)
   CONVERSAS: KVNamespace;
   // Variáveis comuns (wrangler.toml)
   GRAPH_API_VERSION: string; // ex.: a versão exibida no painel do app
   MODEL: string; // modelo do Claude
+  BASE_API_URL?: string; // sandbox ou produção do Base ERP
   ANTHROPIC_BASE_URL?: string; // só para testes locais
   GRAPH_BASE_URL?: string; // só para testes locais
   MONDAY_BASE_URL?: string; // só para testes locais
@@ -179,6 +183,15 @@ async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessa
       console.log("registrar_lead", telefone, JSON.stringify(dados));
       return "Lead registrado.";
     },
+    ...(env.BASE_API_KEY
+      ? {
+          consultarProdutos: async (termo: string) => {
+            const produtos = await buscarProdutos({ apiKey: env.BASE_API_KEY!, baseURL: env.BASE_API_URL }, termo);
+            console.log("consultar_produtos", { termo, encontrados: produtos.length });
+            return produtosParaAgente(produtos);
+          },
+        }
+      : {}),
     repassar: async (telefone, natureza, resumo) => {
       const contato = conversa.cliente?.contatos[0];
       console.log("repassar_ao_vendedor", telefone, natureza, contato ? `${contato.nome} (${contato.id})` : "não identificado", resumo);
