@@ -5,8 +5,15 @@ compatibility_date = "2026-11-01"
 [vars]
 # Preencher com a versão da Graph API exibida no painel do app da Meta (ex.: "vXX.0")
 GRAPH_API_VERSION = "PREENCHER"
+MODEL = "claude-opus-5-5"
+
+# Conversas e controle de duplicidade (criar com: npx wrangler kv namespace create CONVERSAS)
+[[kv_namespaces]]
+binding = "CONVERSAS"
+id = "PREENCHER"
 
 # Segredos (não versionar), configurar com:
 #   npx wrangler secret put WHATSAPP_TOKEN
 #   npx wrangler secret put WHATSAPP_APP_SECRET
 #   npx wrangler secret put WHATSAPP_VERIFY_TOKEN
+#   npx wrangler secret put ANTHROPIC_API_KEY
