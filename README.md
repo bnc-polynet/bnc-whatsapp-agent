@@ -11,6 +11,7 @@ Backend em Cloudflare Workers (plano gratuito) que recebe mensagens do WhatsApp 
   3. **Repasse:** chama `registrar_lead` (só em nova cotação) e `repassar_ao_vendedor` com a natureza, e para de responder depois do repasse.
   Conversas ficam no Workers KV por 7 dias. O roteiro e as naturezas ficam em `src/prompt.ts` (a lista de produtos está vazia até o comercial preencher).
 - **Frete aproximado (SuperFrete):** ferramenta `cotar_frete` (`src/frete.ts`), só cotação, nada é contratado. Liga quando houver o segredo `SUPERFRETE_TOKEN` e as variáveis `FRETE_CEP_ORIGEM`, `FRETE_BOBINA` e `SUPERFRETE_USER_AGENT` preenchidas no `wrangler.toml`.
+- **Registro das conversas no Monday** (`src/registro.ts`): cada mensagem do cliente, digitada no celular da BNC (eco da coexistência, campo `smb_message_echoes`) ou enviada pela Poliana é anotada no KV. Uma rotina da madrugada (cron, 00h a 02h40 de Brasília) grava os dias encerrados na linha do tempo do contato no quadro Contatos, um registro por contato por dia, com a atividade "WhatsApp" (mesmo formato do histórico importado). Anexos vão na hora para a coluna "Arquivos WhatsApp". Liga ao preencher `REGISTRO_PHONE_IDS` no `wrangler.toml` com o phone_number_id do número da BNC. Números sem cadastro esperam até 30 dias por um contato no Monday.
 - Fase 3: gravar no Monday (Leads - Prospecção) e avisar o vendedor
 - Fase 4: número real (coexistência) e piloto
 
