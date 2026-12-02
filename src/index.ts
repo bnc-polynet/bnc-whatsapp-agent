@@ -5,7 +5,8 @@
  * POST /webhook  -> recebe eventos, valida a assinatura e responde com o agente de triagem
  */
 
-import { responder, type Conversa } from "./agent";
+import { responder, type AgentDeps, type Conversa } from "./agent";
+import { CHAVE_FOLLOWUP, JANELA_MS, momentoDoFollowup, notaDeFollowup } from "./followup";
 import { buscarProdutos, produtosParaAgente } from "./base";
 import { cotarFrete, freteParaAgente, lerEmbalagem, normalizarCep } from "./frete";
 import { contextoParaAgente, identificarCliente, paraEnvio, soDigitos, variacoes } from "./monday";
@@ -27,6 +28,8 @@ export interface Env {
   SUPERFRETE_TOKEN?: string;
   // Armazenamento das conversas (Workers KV)
   CONVERSAS: KVNamespace;
+  // Workers AI, para transcrever áudios (Whisper). Ausente = áudio não é transcrito.
+  AI?: Ai;
   // Variáveis comuns (wrangler.toml)
   GRAPH_API_VERSION: string; // ex.: a versão exibida no painel do app
   MODEL: string; // modelo do Claude
@@ -46,9 +49,15 @@ interface IncomingMessage {
   id: string;
   type: string;
   text?: { body: string };
+  audio?: { id: string; mime_type?: string };
 }
 
 export default {
+  // Cron (wrangler.toml): manda os follow-ups que venceram
+  async scheduled(_evento: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(processarFollowups(env));
+  },
+
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname !== "/webhook") return new Response("Not found", { status: 404 });
@@ -151,6 +160,7 @@ async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessa
   // listados um a um em ALLOWED_SENDERS (nunca pelo "*"), para clientes não usarem.
   if (msg.type === "text" && msg.text?.body?.trim().toLowerCase() === "#reiniciar" && numeroListado(env.ALLOWED_SENDERS, msg.from)) {
     await env.CONVERSAS.delete(convKey);
+    await env.CONVERSAS.delete(CHAVE_FOLLOWUP + msg.from);
     console.log("Conversa reiniciada pelo comando de teste");
     await sendText(env, phoneNumberId, msg.from, "Conversa reiniciada. Pode começar de novo como se fosse um cliente.");
     return;
@@ -166,7 +176,12 @@ async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessa
   if (conversa.status === "repassado") return;
 
   // Áudio, imagem e arquivo não são lidos; o roteiro decide a resposta, para não repetir sempre o mesmo texto
-  const texto = msg.type === "text" && msg.text?.body ? msg.text.body : descreverMidia(msg.type);
+  let texto = msg.type === "text" && msg.text?.body ? msg.text.body : descreverMidia(msg.type);
+  if ((msg.type === "audio" || msg.type === "voice") && msg.audio?.id) {
+    const transcricao = await transcreverAudio(env, msg.audio.id);
+    if (transcricao) texto = `[Áudio do cliente, transcrito automaticamente:] ${transcricao}`;
+  }
+  conversa.ultimaDoClienteEm = new Date().toISOString();
 
   // Reconhece o cliente pelo número, uma vez por conversa
   if (!conversa.cliente) {
@@ -181,7 +196,16 @@ async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessa
     }
   }
 
-  const resposta = await responder(conversa, msg.from, texto, {
+  const resposta = await responder(conversa, msg.from, texto, montarDeps(env, conversa));
+
+  await env.CONVERSAS.put(convKey, JSON.stringify(conversa), { expirationTtl: CONVERSA_TTL });
+  await agendarFollowup(env, phoneNumberId, msg.from, conversa);
+  if (resposta) await enviarEmPartes(env, phoneNumberId, msg.from, resposta);
+}
+
+/** Dependências do agente (CRM, ERP, frete e repasse) para uma conversa. */
+function montarDeps(env: Env, conversa: Conversa): AgentDeps {
+  return {
     apiKey: env.ANTHROPIC_API_KEY,
     model: env.MODEL,
     baseURL: env.ANTHROPIC_BASE_URL,
@@ -231,11 +255,78 @@ async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessa
       console.log("repassar_ao_vendedor", telefone, natureza, contato ? `${contato.nome} (${contato.id})` : "não identificado", resumo);
       return "Conversa repassada ao vendedor.";
     },
-  });
-
-  await env.CONVERSAS.put(convKey, JSON.stringify(conversa), { expirationTtl: CONVERSA_TTL });
-  if (resposta) await enviarEmPartes(env, phoneNumberId, msg.from, resposta);
+  };
 }
+
+/** Agenda (ou cancela) o follow-up da conversa, contando da última mensagem do cliente. */
+async function agendarFollowup(env: Env, phoneNumberId: string, telefone: string, conversa: Conversa): Promise<void> {
+  const chave = CHAVE_FOLLOWUP + telefone;
+  const ultima = conversa.ultimaDoClienteEm ? Date.parse(conversa.ultimaDoClienteEm) : NaN;
+  const quando = conversa.status === "triagem" && !isNaN(ultima) ? momentoDoFollowup(ultima) : null;
+  if (quando === null) {
+    await env.CONVERSAS.delete(chave);
+    return;
+  }
+  await env.CONVERSAS.put(chave, "1", {
+    expirationTtl: Math.ceil(JANELA_MS / 1000) + 3600,
+    metadata: { quando, phoneNumberId },
+  });
+}
+
+/** Cron: para cada follow-up vencido, gera uma mensagem contextual e envia (uma vez só). */
+export async function processarFollowups(env: Env, agora: number = Date.now()): Promise<void> {
+  const lista = await env.CONVERSAS.list<{ quando: number; phoneNumberId: string }>({ prefix: CHAVE_FOLLOWUP });
+  for (const chave of lista.keys) {
+    const meta = chave.metadata;
+    if (!meta || meta.quando > agora) continue;
+    const telefone = chave.name.slice(CHAVE_FOLLOWUP.length);
+    await env.CONVERSAS.delete(chave.name); // um follow-up só, mesmo se algo falhar abaixo
+    try {
+      const convKey = `conv:${telefone}`;
+      const conversa = await env.CONVERSAS.get<Conversa>(convKey, "json");
+      const ultima = conversa?.ultimaDoClienteEm ? Date.parse(conversa.ultimaDoClienteEm) : NaN;
+      if (!conversa || conversa.status !== "triagem" || isNaN(ultima)) continue;
+      if (agora >= ultima + JANELA_MS) {
+        console.log("Follow-up perdido: janela de 24h já fechou");
+        continue;
+      }
+      const antes = conversa.messages.slice();
+      const texto = await responder(conversa, telefone, notaDeFollowup(ultima, agora), montarDeps(env, conversa));
+      if (!texto.trim() || texto.trim().toUpperCase() === "NADA") {
+        conversa.messages = antes; // nada pendente: não guarda a instrução no histórico
+        console.log("Follow-up dispensado: nada pendente na conversa");
+      } else {
+        await enviarEmPartes(env, meta.phoneNumberId, telefone, texto);
+        console.log("Follow-up enviado");
+      }
+      await env.CONVERSAS.put(convKey, JSON.stringify(conversa), { expirationTtl: CONVERSA_TTL });
+    } catch (err) {
+      console.error("Falha no follow-up", String(err));
+    }
+  }
+}
+
+/** Baixa o áudio da Meta e transcreve com o Whisper (Workers AI). Falha = null. */
+async function transcreverAudio(env: Env, mediaId: string): Promise<string | null> {
+  if (!env.AI) return null;
+  try {
+    const graph = env.GRAPH_BASE_URL ?? "https://graph.facebook.com";
+    const auth = { Authorization: `Bearer ${env.WHATSAPP_TOKEN}` };
+    const info: any = await (await fetch(`${graph}/${env.GRAPH_API_VERSION}/${mediaId}`, { headers: auth })).json();
+    if (!info?.url) throw new Error(`mídia sem url: ${JSON.stringify(info).slice(0, 200)}`);
+    const bytes = new Uint8Array(await (await fetch(info.url, { headers: auth })).arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const res: any = await env.AI.run("@cf/openai/whisper-large-v3-turbo" as any, { audio: btoa(bin), language: "pt" } as any);
+    const texto = String(res?.text ?? "").trim();
+    console.log("Áudio transcrito", { caracteres: texto.length });
+    return texto || null;
+  } catch (err) {
+    console.error("Falha ao transcrever áudio", String(err));
+    return null;
+  }
+}
+
 
 /**
  * Divide a resposta em mensagens curtas (separadas por linha em branco) e envia uma de cada vez,

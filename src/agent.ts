@@ -10,6 +10,7 @@ export interface Conversa {
   messages: MessageParam[];
   lead?: Record<string, string>;
   cliente?: Identificacao; // resultado da consulta ao Monday, feita uma vez por conversa
+  ultimaDoClienteEm?: string; // última mensagem do cliente (abre a janela de 24h da Meta)
   updatedAt: string;
 }
 
