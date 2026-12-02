@@ -165,10 +165,8 @@ async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessa
   // Depois do repasse, quem responde é o vendedor
   if (conversa.status === "repassado") return;
 
-  if (msg.type !== "text" || !msg.text?.body) {
-    await sendText(env, phoneNumberId, msg.from, "Por enquanto consigo ler apenas mensagens de texto. Pode me escrever o que precisa?");
-    return;
-  }
+  // Áudio, imagem e arquivo não são lidos; o roteiro decide a resposta, para não repetir sempre o mesmo texto
+  const texto = msg.type === "text" && msg.text?.body ? msg.text.body : descreverMidia(msg.type);
 
   // Reconhece o cliente pelo número, uma vez por conversa
   if (!conversa.cliente) {
@@ -183,7 +181,7 @@ async function handleMessage(env: Env, phoneNumberId: string, msg: IncomingMessa
     }
   }
 
-  const resposta = await responder(conversa, msg.from, msg.text.body, {
+  const resposta = await responder(conversa, msg.from, texto, {
     apiKey: env.ANTHROPIC_API_KEY,
     model: env.MODEL,
     baseURL: env.ANTHROPIC_BASE_URL,
@@ -306,4 +304,17 @@ async function sendText(env: Env, phoneNumberId: string, to: string, body: strin
     console.error("Falha ao enviar mensagem", res.status, { recebidoDe: to, enviadoPara: destino }, erro);
     if (!erro.includes("131030")) return;
   }
+}
+
+/** Texto que o agente recebe no lugar de uma mensagem que não é texto. */
+export function descreverMidia(tipo: string): string {
+  const nomes: Record<string, string> = {
+    audio: "um áudio",
+    voice: "um áudio",
+    image: "uma imagem",
+    document: "um arquivo",
+    video: "um vídeo",
+    sticker: "uma figurinha",
+  };
+  return `[O cliente enviou ${nomes[tipo] ?? "uma mensagem que não é texto"}, que você não consegue abrir.]`;
 }
