@@ -42,9 +42,9 @@ const num = (v: unknown) => (v === null || v === undefined || v === "" || isNaN(
 /** Procura produtos pelo código e, se nada vier, pelo nome. Ignora excluídos. */
 export async function buscarProdutos(cfg: BaseConfig, termo: string): Promise<ProdutoBase[]> {
   const t = (termo ?? "").trim();
-  // Procura primeiro pelo código (ex.: FCU-EX) e fica só com o código exato, se houver
+  // Procura primeiro pelo código (ex.: FCE2026) e fica só com o código exato, se houver
   let itens: any[] = [];
-  if (t && /^[A-Za-z0-9._-]+$/.test(t)) {
+  if (t && /^[A-Za-z0-9._\/-]+$/.test(t)) {
     itens = await listar(cfg, { code: t });
     itens = itens.filter((p) => String(p?.code ?? "").toUpperCase() === t.toUpperCase());
   }
