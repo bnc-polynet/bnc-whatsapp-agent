@@ -17,10 +17,11 @@ export const PRODUTOS: string[] = [
 export const PRECOS: { produto: string; precoKg: string }[] = [
   { produto: "fio revestido em cobre (cobreado), qualquer diâmetro", precoKg: "R$ 6.800" },
 ];
-// Código de cada fio no Base ERP (informado pelo Stefano em 2026-12-02). A consulta de preço usa o código.
+// Código de cada fio no Base ERP (retificado pelo Stefano em 2026-12-02). A consulta de preço usa o código.
 export const CODIGOS_BASE: { produto: string; codigo: string }[] = [
-  { produto: "fio em liga especial com titânio", codigo: "FCU-EX" },
-  { produto: "fio revestido em cobre (cobreado)", codigo: "FC2025" },
+  { produto: "fio em liga especial com titânio, 0,35 mm", codigo: "FCE2026" },
+  { produto: "fio revestido em cobre (cobreado), 0,30 mm", codigo: "FRC2026" },
+  { produto: "fio NiCr 80/20 (níquel-cromo), 0,40 mm", codigo: "NiCr80/20" },
 ];
 export const PRECOS_ATUALIZADOS_EM = "2026-12-01";
 
