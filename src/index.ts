@@ -9,6 +9,7 @@ import { responder, type Conversa } from "./agent";
 import { buscarProdutos, produtosParaAgente } from "./base";
 import { cotarFrete, freteParaAgente, lerEmbalagem, normalizarCep } from "./frete";
 import { contextoParaAgente, identificarCliente, paraEnvio, soDigitos, variacoes } from "./monday";
+import { anotar, gravarDiasEncerrados, registrarMensagem, registroLigado, type MensagemWhatsApp } from "./registro";
 
 export interface Env {
   // Segredos (wrangler secret put ...), nunca no código
@@ -39,6 +40,11 @@ export interface Env {
   ANTHROPIC_BASE_URL?: string; // só para testes locais
   GRAPH_BASE_URL?: string; // só para testes locais
   MONDAY_BASE_URL?: string; // só para testes locais
+  MONDAY_FILE_URL?: string; // só para testes locais
+  // Registro das conversas na linha do tempo do Monday: phone_number_id dos números da BNC
+  // (separados por vírgula) cujas conversas são gravadas. Vazio = registro desligado.
+  REGISTRO_PHONE_IDS?: string;
+  COLUNA_ULTIMO_WHATSAPP?: string; // id da coluna de data "Último WhatsApp" no quadro Contatos
 }
 
 interface IncomingMessage {
@@ -76,6 +82,12 @@ export default {
     }
 
     return new Response("Method not allowed", { status: 405 });
+  },
+
+  // Rotina da madrugada (cron em wrangler.toml): grava no Monday as conversas dos dias encerrados
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if (!env.REGISTRO_PHONE_IDS) return;
+    ctx.waitUntil(gravarDiasEncerrados(env));
   },
 };
 
@@ -119,8 +131,11 @@ async function handlePayload(payload: any, env: Env): Promise<void> {
       const value = change?.value;
       const phoneNumberId: string | undefined = value?.metadata?.phone_number_id;
       const messages: IncomingMessage[] = value?.messages ?? [];
-      console.log("Evento recebido", JSON.stringify({ field: change?.field, mensagens: messages.length, status: value?.statuses?.length ?? 0 }));
+      // Mensagens digitadas no celular da BNC (coexistência, campo smb_message_echoes)
+      const ecos: MensagemWhatsApp[] = value?.message_echoes ?? [];
+      console.log("Evento recebido", JSON.stringify({ field: change?.field, mensagens: messages.length, ecos: ecos.length, status: value?.statuses?.length ?? 0 }));
       if (!phoneNumberId) continue;
+      if (registroLigado(env, phoneNumberId)) await registrarEvento(env, value, messages, ecos);
       for (const msg of messages) {
         try {
           await handleMessage(env, phoneNumberId, msg);
@@ -129,6 +144,30 @@ async function handlePayload(payload: any, env: Env): Promise<void> {
           console.error("Erro ao processar mensagem", msg.id, JSON.stringify({ status: e?.status, erro: e?.error ?? e?.message ?? String(err) }));
         }
       }
+    }
+  }
+}
+
+/** Anota no registro do Monday as mensagens do cliente e as digitadas no celular da BNC. */
+async function registrarEvento(env: Env, value: any, messages: IncomingMessage[], ecos: MensagemWhatsApp[]): Promise<void> {
+  const nomes = new Map<string, string>();
+  for (const c of value?.contacts ?? []) if (c?.wa_id && c?.profile?.name) nomes.set(String(c.wa_id), String(c.profile.name));
+  for (const msg of messages) {
+    try {
+      await registrarMensagem(env, msg as MensagemWhatsApp, msg.from, "cliente", nomes.get(msg.from));
+    } catch (err) {
+      console.error("Falha ao anotar mensagem recebida", msg.id, String(err));
+    }
+  }
+  for (const eco of ecos) {
+    if (!eco?.to) {
+      console.warn("Eco sem destinatário, ignorado", JSON.stringify(Object.keys(eco ?? {})));
+      continue;
+    }
+    try {
+      await registrarMensagem(env, eco, eco.to, "bnc");
+    } catch (err) {
+      console.error("Falha ao anotar mensagem do celular", eco.id, String(err));
     }
   }
 }
@@ -300,6 +339,11 @@ async function sendText(env: Env, phoneNumberId: string, to: string, body: strin
     });
     if (res.ok) {
       console.log("Mensagem enviada", { recebidoDe: to, enviadoPara: destino });
+      if (registroLigado(env, phoneNumberId)) {
+        await anotar(env, to, { ts: new Date().toISOString(), quem: "poliana", texto: body }).catch((err) =>
+          console.error("Falha ao anotar mensagem da Poliana", String(err)),
+        );
+      }
       return;
     }
     const erro = await res.text();

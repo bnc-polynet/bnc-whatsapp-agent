@@ -81,7 +81,7 @@ export interface MondayConfig {
   fetcher?: Fetcher;
 }
 
-async function gql<T>(cfg: MondayConfig, query: string, variables: Record<string, unknown>): Promise<T> {
+export async function gql<T>(cfg: MondayConfig, query: string, variables: Record<string, unknown>): Promise<T> {
   const res = await (cfg.fetcher ?? fetch)(cfg.baseURL ?? "https://api.monday.com/v2", {
     method: "POST",
     headers: { Authorization: cfg.token, "Content-Type": "application/json" },
