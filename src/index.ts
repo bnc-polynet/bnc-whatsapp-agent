@@ -44,6 +44,7 @@ export interface Env {
   // Registro das conversas na linha do tempo do Monday: phone_number_id dos números da BNC
   // (separados por vírgula) cujas conversas são gravadas. Vazio = registro desligado.
   REGISTRO_PHONE_IDS?: string;
+  COLUNA_ULTIMO_WHATSAPP?: string; // id da coluna de data "Último WhatsApp" no quadro Contatos
 }
 
 interface IncomingMessage {

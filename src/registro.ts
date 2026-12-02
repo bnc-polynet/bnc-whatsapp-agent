@@ -20,7 +20,7 @@
  * prazo, o dia é gravado na rotina seguinte.
  */
 
-import { gql, identificarCliente, paraEnvio, type MondayConfig } from "./monday";
+import { BOARD_CONTATOS, gql, identificarCliente, paraEnvio, type MondayConfig } from "./monday";
 
 export const ATIVIDADE_WHATSAPP = "1c749746-b18d-495d-b4bb-8bebb188dc55"; // atividade personalizada "WhatsApp"
 export const COLUNA_ARQUIVOS = "file_mm9nnz3b"; // "Arquivos WhatsApp" no quadro Contatos
@@ -52,6 +52,7 @@ export interface RegistroEnv {
   GRAPH_API_VERSION: string;
   GRAPH_BASE_URL?: string;
   REGISTRO_PHONE_IDS?: string;
+  COLUNA_ULTIMO_WHATSAPP?: string; // coluna de data "Último WhatsApp" no quadro Contatos
 }
 
 /** Mensagem como chega no webhook (recebida do cliente ou eco do celular da BNC). */
@@ -297,6 +298,30 @@ const M_TIMELINE = `mutation ($item: ID!, $act: String!, $t: String!, $ts: ISO86
 }`;
 
 const MAX_GRAVACOES = 25; // registros criados por execução da rotina
+const M_DATA = `mutation ($board: ID!, $item: ID!, $col: String!, $v: JSON!) {
+  change_column_value(board_id: $board, item_id: $item, column_id: $col, value: $v) { id }
+}`;
+
+/**
+ * Atualiza a coluna de data "Último WhatsApp" do contato. A linha do tempo não mexe na
+ * coluna "Última atualização" do Monday; alterar uma coluna mexe, e ainda deixa o quadro
+ * ordenável pela conversa mais recente. Os dias são gravados em ordem, então o último vence.
+ * Uma falha aqui não desfaz o registro já gravado.
+ */
+async function marcarUltimoWhatsApp(env: RegistroEnv, item: string, dia: string): Promise<void> {
+  if (!env.COLUNA_ULTIMO_WHATSAPP) return;
+  try {
+    await gql(cfgMonday(env), M_DATA, {
+      board: BOARD_CONTATOS,
+      item,
+      col: env.COLUNA_ULTIMO_WHATSAPP,
+      v: JSON.stringify({ date: dia }),
+    });
+  } catch (err) {
+    console.error("Falha ao atualizar Último WhatsApp", item, String(err));
+  }
+}
+
 const MAX_CONSULTAS = 8; // números novos procurados no Monday por execução
 
 /**
@@ -361,6 +386,7 @@ export async function gravarDiasEncerrados(env: RegistroEnv, agora = new Date())
     }
     await env.CONVERSAS.delete(chave);
     gravados++;
+    await marcarUltimoWhatsApp(env, item, dia);
   }
   const restantes = chaves.length - gravados - semCadastro;
   console.log("Registro no Monday", JSON.stringify({ gravados, semCadastro, restantes }));
