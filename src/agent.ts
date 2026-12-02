@@ -10,6 +10,7 @@ export interface Conversa {
   messages: MessageParam[];
   lead?: Record<string, string>;
   cliente?: Identificacao; // resultado da consulta ao Monday, feita uma vez por conversa
+  ultimaDoClienteEm?: string; // última mensagem do cliente (abre a janela de 24h da Meta)
   updatedAt: string;
 }
 
@@ -78,7 +79,7 @@ const TOOL_CONSULTA: Tool = {
     type: "object",
     additionalProperties: false,
     properties: {
-      termo: { type: "string", description: "Parte do nome ou código do produto (ex.: titânio, NiCr, cobre). Vazio lista todos." },
+      termo: { type: "string", description: "Código do produto no Base (ex.: FCU-EX, FC2025) ou parte do nome (ex.: NiCr). Vazio lista todos." },
     },
     required: ["termo"],
   },

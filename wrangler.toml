@@ -20,6 +20,14 @@ FRETE_CEP_ORIGEM = "89203077" # CEP de onde a mercadoria sai
 FRETE_BOBINA = "1,12,12,12" # uma bobina embalada: "peso_kg,altura_cm,largura_cm,comprimento_cm" (1 kg por bobina, 12x12x12 cm)
 FRETE_SERVICOS = "2" # só Sedex (decisão de 2026-12-01). Códigos: 1 PAC, 2 SEDEX, 17 Mini Envios, 3 Jadlog, 31 Loggi, 33 J&T
 
+# Workers AI: transcrição dos áudios dos clientes (Whisper). Plano gratuito: 10.000 neurônios/dia (cerca de 200 min de áudio)
+[ai]
+binding = "AI"
+
+# Follow-up: a cada 15 minutos, envia os follow-ups que venceram (src/followup.ts)
+[triggers]
+crons = ["*/15 * * * *"]
+
 # Conversas e controle de duplicidade (namespace CONVERSAS, criado no painel do Cloudflare)
 [[kv_namespaces]]
 binding = "CONVERSAS"
