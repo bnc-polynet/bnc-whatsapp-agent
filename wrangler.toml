@@ -23,7 +23,7 @@ FRETE_SERVICOS = "2" # só Sedex (decisão de 2026-12-01). Códigos: 1 PAC, 2 SE
 # Registro das conversas na linha do tempo do Monday (src/registro.ts).
 # phone_number_id dos números da BNC cujas conversas são gravadas, separados por vírgula.
 # Vazio = desligado. O id aparece no painel do app da Meta (WhatsApp > Configuração da API).
-REGISTRO_PHONE_IDS = ""
+REGISTRO_PHONE_IDS = "100414219700911" # +55 47 9109-6263, número comercial da BNC
 
 # Rotina da madrugada: grava no Monday os dias encerrados. Roda a cada 20 minutos entre
 # 00h e 02h40 (horário de Brasília), um pouco por vez, para respeitar os limites do plano gratuito.
