@@ -39,11 +39,16 @@ async function listar(cfg: BaseConfig, params: Record<string, string>): Promise<
 
 const num = (v: unknown) => (v === null || v === undefined || v === "" || isNaN(Number(v)) ? null : Number(v));
 
-/** Procura produtos pelo nome e, se nada vier, pelo código. Ignora excluídos. */
+/** Procura produtos pelo código e, se nada vier, pelo nome. Ignora excluídos. */
 export async function buscarProdutos(cfg: BaseConfig, termo: string): Promise<ProdutoBase[]> {
   const t = (termo ?? "").trim();
-  let itens = t ? await listar(cfg, { name: t }) : await listar(cfg, {});
-  if (t && itens.length === 0) itens = await listar(cfg, { code: t });
+  // Procura primeiro pelo código (ex.: FCU-EX) e fica só com o código exato, se houver
+  let itens: any[] = [];
+  if (t && /^[A-Za-z0-9._-]+$/.test(t)) {
+    itens = await listar(cfg, { code: t });
+    itens = itens.filter((p) => String(p?.code ?? "").toUpperCase() === t.toUpperCase());
+  }
+  if (itens.length === 0) itens = t ? await listar(cfg, { name: t }) : await listar(cfg, {});
   return itens
     .filter((p) => !p?.deleted)
     .map((p) => ({

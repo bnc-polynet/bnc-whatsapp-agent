@@ -79,7 +79,7 @@ const TOOL_CONSULTA: Tool = {
     type: "object",
     additionalProperties: false,
     properties: {
-      termo: { type: "string", description: "Parte do nome ou código do produto (ex.: titânio, NiCr, cobre). Vazio lista todos." },
+      termo: { type: "string", description: "Código do produto no Base (ex.: FCU-EX, FC2025) ou parte do nome (ex.: NiCr). Vazio lista todos." },
     },
     required: ["termo"],
   },

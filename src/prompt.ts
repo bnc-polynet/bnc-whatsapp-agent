@@ -17,6 +17,11 @@ export const PRODUTOS: string[] = [
 export const PRECOS: { produto: string; precoKg: string }[] = [
   { produto: "fio revestido em cobre (cobreado), qualquer diâmetro", precoKg: "R$ 6.800" },
 ];
+// Código de cada fio no Base ERP (informado pelo Stefano em 2026-12-02). A consulta de preço usa o código.
+export const CODIGOS_BASE: { produto: string; codigo: string }[] = [
+  { produto: "fio em liga especial com titânio", codigo: "FCU-EX" },
+  { produto: "fio revestido em cobre (cobreado)", codigo: "FC2025" },
+];
 export const PRECOS_ATUALIZADOS_EM = "2026-12-01";
 
 // Naturezas de contato que o agente procura entender (proposta, a validar com o comercial).
@@ -78,7 +83,7 @@ export function systemPrompt(opcoes: { comERP?: boolean; comFrete?: boolean } = 
       : "Não informe preço; diga que vai preparar a cotação com o valor e o frete.";
 
   const precos = opcoes.comERP
-    ? `Para preço ou disponibilidade, use consultar_produtos e responda direto com o preço por kg que vier, sempre "+ frete". Diga só se tem a pronta entrega, nunca a quantidade em estoque. Não dê desconto nem negocie; se pedirem, diga que vai ver o que consegue fazer e repasse. Se a consulta falhar ou o fio não aparecer: ${tabela}`
+    ? `Para preço ou disponibilidade, use consultar_produtos passando o código do fio no Base (${CODIGOS_BASE.map((c) => `${c.produto}: ${c.codigo}`).join("; ")}); para fio sem código nesta lista, passe o nome. Responda direto com o preço por kg que vier, sempre "+ frete". Diga só se tem a pronta entrega, nunca a quantidade em estoque. Não dê desconto nem negocie; se pedirem, diga que vai ver o que consegue fazer e repasse. Se a consulta falhar ou o fio não aparecer: ${tabela}`
     : tabela;
 
   const frete = opcoes.comFrete
